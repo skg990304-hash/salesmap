@@ -403,6 +403,20 @@ if(set.sync){syncMsg='공유 시트 맞추는 중…';sync()}
 setInterval(()=>{if(!document.hidden)sync()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+// 설치 파일(APK)로 깐 앱: 시작 주소의 ?apk=번호 를 기억해 두고, 큰 업데이트(새 설치 파일)가 나오면 안내
+{
+ const AK='salesmap.apk';
+ const q=new URLSearchParams(location.search).get('apk');
+ if(q)try{localStorage.setItem(AK,q)}catch(e){}
+ let mine=0;try{mine=+(q||localStorage.getItem(AK)||0)}catch(e){}
+ if(mine)fetch('version.json',{cache:'no-store'}).then(r=>r.json()).then(v=>{
+  if(!(+v.apk>mine))return;
+  const bar=document.createElement('div');
+  bar.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:1800;background:var(--brn);color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 4px 16px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center;font-size:14px';
+  bar.innerHTML=`<span style="flex:1"><b>새 버전 앱이 나왔어요</b><br>${esc(v.note||'')} 아래 버튼으로 받아서 설치해 주세요.</span><a href="${esc(v.url)}" style="background:var(--gold);color:#fff;padding:10px 12px;border-radius:10px;text-decoration:none;font-weight:700;white-space:nowrap">업데이트</a><button type="button" aria-label="나중에" style="background:none;color:#fff;min-width:36px;padding:0">✕</button>`;
+  bar.querySelector('button').onclick=()=>bar.remove();
+  document.body.append(bar)}).catch(()=>{});
+}
 // 휴대폰에서 "앱 설치" 버튼
 let inst=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e;const b=document.createElement('button');b.type='button';b.textContent='앱 설치';b.style.cssText='background:var(--gold);color:#fff;font-weight:700';b.onclick=async()=>{inst.prompt();await inst.userChoice;b.remove()};$('.top h1').after(b)});
