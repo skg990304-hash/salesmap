@@ -209,6 +209,22 @@ async function kakaoFind(t,lat,lng){const out=[];
   j.documents.forEach(d=>out.push({fid:'k'+d.id,name:d.place_name,type:t,addr:d.road_address_name||d.address_name,phone:d.phone,lat:+d.y,lng:+d.x,url:d.place_url,cat:d.category_name}));
   if(j.meta.is_end)break}
  return out}
+// 카카오맵 장소 검색(JavaScript 키, 우리 도메인에서만 동작). 키를 넣으면 전국 국밥·족발집을 빠르게 찾음
+const KAKAO_JS='';
+let kakaoReady=null;
+function loadKakao(){
+ if(!KAKAO_JS)return Promise.resolve(false);
+ return kakaoReady||(kakaoReady=new Promise(ok=>{const s=document.createElement('script');
+  s.src=`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_JS}&libraries=services&autoload=false`;
+  s.onload=()=>kakao.maps.load(()=>ok(true));s.onerror=()=>ok(false);document.head.append(s)}))}
+function kakaoJsFind(t,lat,lng){
+ const ps=new kakao.maps.services.Places(),out=[],S=kakao.maps.services.Status;
+ const one=w=>new Promise(done=>{
+  ps.keywordSearch(w,(data,status,pg)=>{
+   if(status===S.OK)data.forEach(d=>out.push({fid:'k'+d.id,name:d.place_name,type:t,addr:d.road_address_name||d.address_name,phone:d.phone,lat:+d.y,lng:+d.x,url:d.place_url,cat:d.category_name}));
+   if(status===S.OK&&pg&&pg.hasNextPage&&pg.current<3)pg.nextPage();else done()},
+   {location:new kakao.maps.LatLng(lat,lng),radius:set.radius,category_group_code:'FD6',sort:kakao.maps.services.SortBy.DISTANCE})});
+ return Promise.all(WORDS[t].map(one)).then(()=>out)}
 async function osmFind(t,lat,lng){
  const re=t==='국밥'?'국밥|순대국|돼지국':'족발';
  const q=`[out:json][timeout:25];nwr["name"~"${re}"](around:${set.radius},${lat},${lng});out center;`;
@@ -224,7 +240,9 @@ async function findNear(lat,lng){
  if(!ts.length){found=[];render();return}
  searching=true;lastC={lat,lng};$('#again').style.display='none';
  toast(`주변 ${(set.radius/1000)}km 안 ${ts.join('·')}집 찾는 중…`);render();
- try{const all=[];for(const t of ts)all.push(...await (set.kakao?kakaoFind:osmFind)(t,lat,lng));
+ try{const kj=await loadKakao();
+  const fn=kj?kakaoJsFind:set.kakao?kakaoFind:osmFind;
+  const all=(await Promise.all(ts.map(t=>fn(t,lat,lng)))).flat();
   const seen=new Set(),mine=new Set(shops.map(s=>s.name.replace(/\s/g,'')));
   found=all.filter(f=>!seen.has(f.fid)&&seen.add(f.fid)&&!mine.has(f.name.replace(/\s/g,'')));
   toast(found.length?`새 가게 ${found.length}곳 찾았어요`:'주변에서 새 가게를 못 찾았어요'+(set.kakao?'':'. 설정에서 카카오 키를 넣으면 훨씬 많이 찾아요'))}
@@ -362,18 +380,25 @@ function sheet(h){const e=$('#sheet');e.innerHTML=h;e.classList.add('open');e.sc
 function closeSheet(){$('#sheet').classList.remove('open');sel=null;render()}
 
 // 내 위치 (폰 GPS). https 주소에서만 동작
+function gotPos(p){
+ const first=!me;me={lat:p.coords.latitude,lng:p.coords.longitude};
+ const acc=Math.min(p.coords.accuracy||50,3000);
+ if(!meMark){meMark=L.marker([me.lat,me.lng],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);meCirc=L.circle([me.lat,me.lng],{radius:acc,color:'#1a73e8',weight:1,fillOpacity:.08}).addTo(map)}
+ else{meMark.setLatLng([me.lat,me.lng]);meCirc.setLatLng([me.lat,me.lng]).setRadius(acc)}
+ if(follow||first){map.setView([me.lat,me.lng],15);follow=false;findNear(me.lat,me.lng)}
+ else render()}
+function posErr(e){
+ if(me)return; // 이미 위치가 있으면 조용히 넘어감
+ toast(e.code===1?'위치 권한이 꺼져 있어요. 휴대폰 설정 → 애플리케이션 → 영업지도(또는 Chrome) → 권한 → 위치 → 허용':
+  e.code===2?'위치를 못 찾았어요. 휴대폰 위쪽 메뉴에서 "위치"를 켜 주세요':'위치 찾는 데 시간이 걸려요. 창가나 밖에서 ◎ 내 위치를 다시 눌러 주세요')}
 function locate(){
- if(!navigator.geolocation){toast('이 브라우저는 위치를 지원하지 않아요');return}
+ if(!navigator.geolocation){toast('이 휴대폰에서는 위치를 쓸 수 없어요');return}
  follow=true;toast('내 위치 찾는 중…');
- if(locate.w!=null){if(me){map.setView([me.lat,me.lng],15);follow=false;findNear(me.lat,me.lng)}return}
- locate.w=navigator.geolocation.watchPosition(p=>{
-  const first=!me;me={lat:p.coords.latitude,lng:p.coords.longitude};
-  if(!meMark){meMark=L.marker([me.lat,me.lng],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);meCirc=L.circle([me.lat,me.lng],{radius:p.coords.accuracy,color:'#1a73e8',weight:1,fillOpacity:.08}).addTo(map)}
-  else{meMark.setLatLng([me.lat,me.lng]);meCirc.setLatLng([me.lat,me.lng]).setRadius(p.coords.accuracy)}
-  if(follow){map.setView([me.lat,me.lng],first?15:map.getZoom());follow=false;findNear(me.lat,me.lng)}
-  else render()},
-  e=>{locate.w=null;toast(e.code===1?'위치 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요':'위치를 못 찾았어요 ('+e.message+')')},
-  {enableHighAccuracy:true,maximumAge:10000,timeout:20000})}
+ if(me){map.setView([me.lat,me.lng],15);follow=false;findNear(me.lat,me.lng)}
+ // 1) 빠르게: 대략 위치(와이파이·기지국)부터 → 2) 정확하게: GPS로 계속 따라감
+ navigator.geolocation.getCurrentPosition(gotPos,()=>{},{enableHighAccuracy:false,maximumAge:300000,timeout:8000});
+ if(locate.w!=null)navigator.geolocation.clearWatch(locate.w);
+ locate.w=navigator.geolocation.watchPosition(gotPos,e=>{posErr(e);if(e.code===1){navigator.geolocation.clearWatch(locate.w);locate.w=null}},{enableHighAccuracy:true,maximumAge:15000,timeout:30000})}
 
 // 백업: 데이터 파일로 저장 / 불러오기
 function exportData(){const blob=new Blob([JSON.stringify(shops,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='영업지도_백업_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('백업 파일을 저장했어요')}
@@ -383,7 +408,12 @@ $('#fileIn').onchange=async e=>{const file=e.target.files[0];if(!file)return;try
 // 이벤트
 $('#fType').onclick=e=>{const t=e.target.dataset.t;if(t){fType=t;chips();const c=me||lastC;if(c)findNear(c.lat,c.lng);else render()}};
 $('#again').onclick=()=>{const c=map.getCenter();findNear(c.lat,c.lng)};
-map.on('dragend',()=>{if(lastC&&!picking)$('#again').style.display='block'});
+// 지도를 옮기면: 카카오 검색이면 그 자리에서 자동으로 다시 찾고, 아니면 "다시 찾기" 버튼
+map.on('moveend',()=>{
+ if(!lastC||picking||searching)return;
+ const c=map.getCenter();if(dist(c.lat,c.lng,lastC.lat,lastC.lng)<set.radius*0.4)return;
+ if(KAKAO_JS){clearTimeout(map._af);map._af=setTimeout(()=>findNear(c.lat,c.lng),700)}
+ else $('#again').style.display='block'});
 $('#bSet').onclick=settings;
 $('#fStat').onclick=e=>{const t=e.target.dataset.s;if(t){fStat=t;chips();render()}};
 $('#q').oninput=render;
