@@ -213,6 +213,16 @@ function loadKakao(){
  return kakaoReady||(kakaoReady=new Promise(ok=>{const s=document.createElement('script');
   s.src=`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_JS}&libraries=services&autoload=false`;
   s.onload=()=>kakao.maps.load(()=>ok(true));s.onerror=()=>ok(false);document.head.append(s)}))}
+// 카카오내비 길안내 (카카오 SDK, 같은 JavaScript 키)
+let naviReady=null;
+function loadNavi(){return naviReady||(naviReady=new Promise(ok=>{const s=document.createElement('script');
+ s.src='https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js';
+ s.onload=()=>{try{if(!Kakao.isInitialized())Kakao.init(KAKAO_JS);ok(true)}catch(e){ok(false)}};s.onerror=()=>{naviReady=null;ok(false)};document.head.append(s)}))}
+async function navi(name,lat,lng){
+ if(lat==null||lng==null)return toast('이 가게는 위치가 없어서 길안내를 못 해요');
+ if(await loadNavi()){try{Kakao.Navi.start({name,x:String(lng),y:String(lat),coordType:'wgs84'});return}catch(e){}}
+ location.href=`https://map.kakao.com/link/to/${encodeURIComponent(name)},${lat},${lng}`}
+const naviBtn=(name,lat,lng)=>lat==null?'':`<div class="btns"><button type="button" class="pri" style="flex:1 1 100%" data-navi>🚗 카카오내비로 길안내</button></div>`;
 function kakaoJsFind(t,lat,lng){
  const ps=new kakao.maps.services.Places(),out=[],S=kakao.maps.services.Status;
  const one=w=>new Promise(done=>{
@@ -249,11 +259,9 @@ function openFound(fid){const f=found.find(x=>x.fid===fid);if(!f)return;map.panT
  sheet(`<div class="shead"><h2>${esc(f.name)}</h2><button class="x" type="button" data-close aria-label="닫기">✕</button></div>
   <div class="meta" style="margin-top:6px"><span class="tag ${tcls(f.type)}">${esc(f.type)}</span><span class="tag">아직 내 목록에 없음</span>${d?`<span class="tag">여기서 ${d}</span>`:''}</div>
   <dl><dt>주소</dt><dd>${esc(f.addr||'-')}</dd><dt>전화</dt><dd>${esc(f.phone||'-')}</dd>${f.cat?`<dt>분류</dt><dd>${esc(f.cat)}</dd>`:''}</dl>
-  <p class="note">개업일·체인 여부·메뉴 가격은 카카오맵·네이버에서 확인하거나 방문해서 넣어 주세요.</p>
-  <div class="btns"><a href="${esc(f.url||'https://map.kakao.com/link/search/'+encodeURIComponent(f.name))}" target="_blank" rel="noopener">카카오맵에서 보기</a>
-   <a href="https://map.naver.com/p/search/${encodeURIComponent(f.name)}" target="_blank" rel="noopener">네이버 (메뉴·가격)</a>
-   ${f.phone?`<a href="tel:${esc(f.phone.replace(/[^0-9+]/g,''))}">전화 걸기</a>`:''}</div>
+  ${naviBtn(f.name,f.lat,f.lng)}
   <button class="pri" type="button" id="keep" style="width:100%;min-height:48px">내 영업 목록에 추가</button>`);
+ const nb=$('[data-navi]');if(nb)nb.onclick=()=>navi(f.name,f.lat,f.lng);
  $('#keep').onclick=()=>{found=found.filter(x=>x.fid!==fid);editShop(null,{name:f.name,type:f.type,addr:f.addr,phone:f.phone,lat:f.lat,lng:f.lng})}}
 function settings(){
  sheet(`<div class="shead"><h2>설정</h2><button class="x" type="button" data-close aria-label="닫기">✕</button></div>
@@ -329,9 +337,7 @@ function openShop(id){const s=shops.find(x=>x.id===id);if(!s)return;sel=id;rende
    <dt>전화</dt><dd>${esc(s.phone||'-')}</dd>
    <dt>지금 납품처</dt><dd>${esc(s.supplier||'모름')}</dd>
   </dl>
-  <div class="btns"><a href="${kakao}" target="_blank" rel="noopener">카카오맵 길찾기</a>
-   <a href="https://map.naver.com/p/search/${encodeURIComponent(s.name)}" target="_blank" rel="noopener">네이버 검색</a>
-   ${s.phone?`<a href="tel:${esc(s.phone.replace(/[^0-9+]/g,''))}">전화 걸기</a>`:''}</div>
+  ${naviBtn(s.name,s.lat,s.lng)}
   <details><summary>메뉴·가격 보기 (${(s.menu||[]).length}개)</summary>
    ${(s.menu||[]).length?`<table>${s.menu.map(m=>`<tr><td>${esc(m.n)}</td><td class="p">${m.p?won(m.p):'-'}</td></tr>`).join('')}</table>`:'<p class="note">아직 메뉴를 넣지 않았어요.</p>'}</details>
   <details open><summary>영업 메모·방문 기록</summary>
@@ -342,6 +348,7 @@ function openShop(id){const s=shops.find(x=>x.id===id);if(!s)return;sel=id;rende
   <div class="btns"><button type="button" data-edit>정보 수정</button><button type="button" data-del style="color:var(--red)">삭제</button></div>`);
  $('#logF').onsubmit=e=>{e.preventDefault();const t=e.target.t.value.trim();if(!t)return;(s.log=s.log||[]).push({d:today(),t});if(s.status==='미방문')s.status='방문함';s.u=Date.now();delete s.sample;save();openShop(id)};
  $('[data-edit]').onclick=()=>editShop(id);
+ const nb=$('[data-navi]');if(nb)nb.onclick=()=>navi(s.name,s.lat,s.lng);
  $('[data-del]').onclick=()=>{const b=$('[data-del]');if(b.dataset.c){shops=shops.filter(x=>x.id!==id);dead[id]=Date.now();save();closeSheet();render();toast('삭제했어요')}else{b.dataset.c=1;b.textContent='한 번 더 누르면 삭제'}};
 }
 
