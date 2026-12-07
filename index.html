@@ -220,7 +220,7 @@ function kakaoJsFind(t,lat,lng){
    if(status===S.OK)data.forEach(d=>out.push({fid:'k'+d.id,name:d.place_name,type:t,addr:d.road_address_name||d.address_name,phone:d.phone,lat:+d.y,lng:+d.x,url:d.place_url,cat:d.category_name}));
    if(status===S.OK&&pg&&pg.hasNextPage&&pg.current<3)pg.nextPage();else done()},
    {location:new kakao.maps.LatLng(lat,lng),radius:set.radius,category_group_code:'FD6',sort:kakao.maps.services.SortBy.DISTANCE})});
- return Promise.all(WORDS[t].map(one)).then(()=>out)}
+ return Promise.all(WORDS[t].map(one)).then(()=>out.filter(x=>t!=='족발'||/족발/.test(x.name+' '+(x.cat||''))))}
 async function osmFind(t,lat,lng){
  const re=t==='국밥'?'국밥|순대국|돼지국':'족발';
  const q=`[out:json][timeout:25];nwr["name"~"${re}"](around:${set.radius},${lat},${lng});out center;`;
