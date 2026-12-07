@@ -220,8 +220,8 @@ function loadNavi(){return naviReady||(naviReady=new Promise(ok=>{const s=docume
  s.onload=()=>{try{if(!Kakao.isInitialized())Kakao.init(KAKAO_JS);ok(true)}catch(e){ok(false)}};s.onerror=()=>{naviReady=null;ok(false)};document.head.append(s)}))}
 async function navi(name,lat,lng){
  if(lat==null||lng==null)return toast('이 가게는 위치가 없어서 길안내를 못 해요');
- if(await loadNavi()){try{Kakao.Navi.start({name,x:String(lng),y:String(lat),coordType:'wgs84'});return}catch(e){}}
- location.href=`https://map.kakao.com/link/to/${encodeURIComponent(name)},${lat},${lng}`}
+ if(!await loadNavi())return toast('카카오내비 연결 준비에 실패했어요. 인터넷 연결을 확인해 주세요');
+ try{Kakao.Navi.start({name:String(name||'목적지'),x:+lng,y:+lat,coordType:'wgs84'})}catch(e){toast('카카오내비 실행 실패: '+(e.message||e))}}
 const naviBtn=(name,lat,lng)=>lat==null?'':`<div class="btns"><button type="button" class="pri" style="flex:1 1 100%" data-navi>🚗 카카오내비로 길안내</button></div>`;
 function kakaoJsFind(t,lat,lng){
  const ps=new kakao.maps.services.Places(),out=[],S=kakao.maps.services.Status;
