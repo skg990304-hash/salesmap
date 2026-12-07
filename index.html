@@ -78,6 +78,7 @@ dt{color:var(--sub);font-size:14px}dd{margin:0}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .btns a,.btns button{flex:1 1 30%;display:grid;place-items:center;min-height:42px;border-radius:10px;background:var(--card);color:var(--ink);text-decoration:none;font-size:14px}
 details{border-top:1px solid var(--line);padding:10px 0}
+.kmenu{border-top:1px solid var(--line);padding:10px 0;margin-top:6px}
 summary{font-weight:700;cursor:pointer;min-height:32px}
 table{width:100%;border-collapse:collapse;margin-top:6px}
 td{padding:7px 4px;border-bottom:1px solid var(--line)}
@@ -213,6 +214,17 @@ function loadKakao(){
  return kakaoReady||(kakaoReady=new Promise(ok=>{const s=document.createElement('script');
   s.src=`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_JS}&libraries=services&autoload=false`;
   s.onload=()=>kakao.maps.load(()=>ok(true));s.onerror=()=>ok(false);document.head.append(s)}))}
+// 메뉴·가격: 공유 시트(구글 스크립트)를 거쳐 그 가게 하나만 받아 옴
+const menuMemo={};
+function menuBox(kid){return kid?`<div class="kmenu" data-kid="${esc(kid)}"><b>메뉴·가격</b><p class="note">불러오는 중…</p></div>`:''}
+async function fillMenu(){const box=document.querySelector('.kmenu');if(!box)return;const kid=box.dataset.kid;
+ const show=h=>{const b=document.querySelector(`.kmenu[data-kid="${kid}"]`);if(b)b.innerHTML='<b>메뉴·가격</b>'+h};
+ if(!set.sync)return show('<p class="note">☰ → 설정에 공유 시트 주소를 넣으면 메뉴·가격이 여기 바로 보여요.</p>');
+ try{const j=menuMemo[kid]||(menuMemo[kid]=await fetch(set.sync+(set.sync.includes('?')?'&':'?')+'key='+encodeURIComponent(set.code||'')+'&act=menu&id='+encodeURIComponent(kid)).then(r=>r.json()));
+  if(j.error){delete menuMemo[kid];return show(`<p class="note">${esc(j.error)}</p>`)}
+  if(!j.menu||!j.menu.length)return show('<p class="note">등록된 메뉴가 없어요.</p>');
+  show(`<table>${j.menu.map(m=>`<tr><td>${esc(m.n)}</td><td class="p">${m.p?won(m.p):'가격 없음'}</td></tr>`).join('')}</table>`)}
+ catch(e){delete menuMemo[kid];show('<p class="note">메뉴를 못 불러왔어요. 인터넷 연결을 확인해 주세요.</p>')}}
 // 카카오내비 길안내 (카카오 SDK, 같은 JavaScript 키)
 let naviReady=null;
 function loadNavi(){return naviReady||(naviReady=new Promise(ok=>{const s=document.createElement('script');
@@ -259,10 +271,11 @@ function openFound(fid){const f=found.find(x=>x.fid===fid);if(!f)return;map.panT
  sheet(`<div class="shead"><h2>${esc(f.name)}</h2><button class="x" type="button" data-close aria-label="닫기">✕</button></div>
   <div class="meta" style="margin-top:6px"><span class="tag ${tcls(f.type)}">${esc(f.type)}</span><span class="tag">아직 내 목록에 없음</span>${d?`<span class="tag">여기서 ${d}</span>`:''}</div>
   <dl><dt>주소</dt><dd>${esc(f.addr||'-')}</dd><dt>전화</dt><dd>${esc(f.phone||'-')}</dd>${f.cat?`<dt>분류</dt><dd>${esc(f.cat)}</dd>`:''}</dl>
+  ${menuBox(f.fid[0]==='k'?f.fid.slice(1):'')}
   ${naviBtn(f.name,f.lat,f.lng)}
   <button class="pri" type="button" id="keep" style="width:100%;min-height:48px">내 영업 목록에 추가</button>`);
- const nb=$('[data-navi]');if(nb)nb.onclick=()=>navi(f.name,f.lat,f.lng);
- $('#keep').onclick=()=>{found=found.filter(x=>x.fid!==fid);editShop(null,{name:f.name,type:f.type,addr:f.addr,phone:f.phone,lat:f.lat,lng:f.lng})}}
+ const nb=$('[data-navi]');if(nb)nb.onclick=()=>navi(f.name,f.lat,f.lng);fillMenu();
+ $('#keep').onclick=()=>{found=found.filter(x=>x.fid!==fid);editShop(null,{name:f.name,type:f.type,addr:f.addr,phone:f.phone,lat:f.lat,lng:f.lng,kid:f.fid[0]==='k'?f.fid.slice(1):''})}}
 function settings(){
  sheet(`<div class="shead"><h2>설정</h2><button class="x" type="button" data-close aria-label="닫기">✕</button></div>
  <form id="sf">
@@ -337,9 +350,8 @@ function openShop(id){const s=shops.find(x=>x.id===id);if(!s)return;sel=id;rende
    <dt>전화</dt><dd>${esc(s.phone||'-')}</dd>
    <dt>지금 납품처</dt><dd>${esc(s.supplier||'모름')}</dd>
   </dl>
+  ${(s.menu||[]).length?`<div><b>메뉴·가격 (직접 넣은 것)</b><table>${s.menu.map(m=>`<tr><td>${esc(m.n)}</td><td class="p">${m.p?won(m.p):'-'}</td></tr>`).join('')}</table></div>`:menuBox(s.kid)}
   ${naviBtn(s.name,s.lat,s.lng)}
-  <details><summary>메뉴·가격 보기 (${(s.menu||[]).length}개)</summary>
-   ${(s.menu||[]).length?`<table>${s.menu.map(m=>`<tr><td>${esc(m.n)}</td><td class="p">${m.p?won(m.p):'-'}</td></tr>`).join('')}</table>`:'<p class="note">아직 메뉴를 넣지 않았어요.</p>'}</details>
   <details open><summary>영업 메모·방문 기록</summary>
    ${s.memo?`<p>${esc(s.memo)}</p>`:''}
    ${(s.log||[]).slice().reverse().map(l=>`<div class="log"><small>${esc(l.d)}</small><br>${esc(l.t)}</div>`).join('')}
@@ -348,7 +360,7 @@ function openShop(id){const s=shops.find(x=>x.id===id);if(!s)return;sel=id;rende
   <div class="btns"><button type="button" data-edit>정보 수정</button><button type="button" data-del style="color:var(--red)">삭제</button></div>`);
  $('#logF').onsubmit=e=>{e.preventDefault();const t=e.target.t.value.trim();if(!t)return;(s.log=s.log||[]).push({d:today(),t});if(s.status==='미방문')s.status='방문함';s.u=Date.now();delete s.sample;save();openShop(id)};
  $('[data-edit]').onclick=()=>editShop(id);
- const nb=$('[data-navi]');if(nb)nb.onclick=()=>navi(s.name,s.lat,s.lng);
+ const nb=$('[data-navi]');if(nb)nb.onclick=()=>navi(s.name,s.lat,s.lng);fillMenu();
  $('[data-del]').onclick=()=>{const b=$('[data-del]');if(b.dataset.c){shops=shops.filter(x=>x.id!==id);dead[id]=Date.now();save();closeSheet();render();toast('삭제했어요')}else{b.dataset.c=1;b.textContent='한 번 더 누르면 삭제'}};
 }
 
