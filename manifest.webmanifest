@@ -1,6 +1,6 @@
 {
- "name": "영우식품 영업 지도",
- "short_name": "영우식품 영업 지도",
+ "name": "영우맵",
+ "short_name": "영우맵",
  "description": "국밥·족발집 영업 지도",
  "start_url": "./",
  "scope": "./",
