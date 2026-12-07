@@ -396,12 +396,25 @@ function posErr(e){
   e.code===2?'위치를 못 찾았어요. 휴대폰 위쪽 메뉴에서 "위치"를 켜 주세요':'위치 찾는 데 시간이 걸려요. 창가나 밖에서 ◎ 내 위치를 다시 눌러 주세요')}
 function locate(){
  if(!navigator.geolocation){toast('이 휴대폰에서는 위치를 쓸 수 없어요');return}
- follow=true;toast('내 위치 찾는 중…');if(!me)locState='찾는 중…';
+ follow=true;toast('내 위치 찾는 중…');if(!me)locState='찾는 중…';render();
  if(me){map.setView([me.lat,me.lng],15);follow=false;findNear(me.lat,me.lng)}
- // 1) 빠르게: 대략 위치(와이파이·기지국)부터 → 2) 정확하게: GPS로 계속 따라감
- navigator.geolocation.getCurrentPosition(gotPos,()=>{},{enableHighAccuracy:false,maximumAge:300000,timeout:8000});
- if(locate.w!=null)navigator.geolocation.clearWatch(locate.w);
- locate.w=navigator.geolocation.watchPosition(gotPos,e=>{posErr(e);if(e.code===1){navigator.geolocation.clearWatch(locate.w);locate.w=null}},{enableHighAccuracy:true,maximumAge:15000,timeout:30000})}
+ // 한 번에 한 요청만: 대략 위치 → (그다음) GPS로 계속 따라감. 앱(설치판)에서 동시에 두 번 물으면 멈추는 경우가 있음
+ clearTimeout(locate.t);
+ locate.t=setTimeout(()=>{if(!me)noFix()},15000);
+ const watch=()=>{if(locate.w!=null)return;
+  locate.w=navigator.geolocation.watchPosition(gotPos,e=>{posErr(e);if(e.code===1){navigator.geolocation.clearWatch(locate.w);locate.w=null}},{enableHighAccuracy:true,maximumAge:15000,timeout:30000})};
+ navigator.geolocation.getCurrentPosition(p=>{gotPos(p);watch()},e=>{posErr(e);if(e.code!==1)watch()},{enableHighAccuracy:false,maximumAge:300000,timeout:10000})}
+// 15초 넘게 답이 없을 때: 다른 방법 안내
+function noFix(){
+ locState='응답 없음';render();
+ sheet(`<div class="shead"><h2>위치를 못 받고 있어요</h2><button class="x" type="button" data-close aria-label="닫기">✕</button></div>
+  <p>휴대폰이 위치를 알려 주지 않고 있어요. 아래 중에서 골라 주세요.</p>
+  <div class="menu"><button type="button" id="nfRetry">↻ 다시 시도</button>
+   <button type="button" id="nfPick">📍 지도에서 내 위치 직접 찍기</button></div>
+  <p class="note">휴대폰 위쪽 메뉴의 "위치"가 켜져 있는지, 설정 → 애플리케이션 → 이 앱 → 권한 → 위치가 "허용"인지도 확인해 주세요.<br>크롬에서 열어 보기: <a href="https://skg990304-hash.github.io/salesmap/" target="_blank" rel="noopener">skg990304-hash.github.io/salesmap</a></p>`);
+ $('#nfRetry').onclick=()=>{closeSheet();if(locate.w!=null){navigator.geolocation.clearWatch(locate.w);locate.w=null}locate()};
+ $('#nfPick').onclick=()=>{$('#sheet').classList.remove('open');$('#pickbar').querySelector('span').textContent='지도에서 지금 내가 있는 곳을 눌러 주세요';$('#pickbar').style.display='flex';
+  picking=(a,b)=>{$('#pickbar').querySelector('span').textContent='지도를 눌러 가게 위치를 고르세요';follow=true;gotPos({coords:{latitude:a,longitude:b,accuracy:30}});locState='지도에서 직접 정함'}}}
 
 // 백업: 데이터 파일로 저장 / 불러오기
 function exportData(){const blob=new Blob([JSON.stringify(shops,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='영업지도_백업_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('백업 파일을 저장했어요')}
