@@ -206,7 +206,7 @@ async function kakaoFind(t,lat,lng){const out=[];
   if(j.meta.is_end)break}
  return out}
 // 카카오맵 장소 검색(JavaScript 키, 우리 도메인에서만 동작). 키를 넣으면 전국 국밥·족발집을 빠르게 찾음
-const KAKAO_JS='';
+const KAKAO_JS='7537b64a642fe3e9d26c72f6764f52cd';
 let kakaoReady=null;
 function loadKakao(){
  if(!KAKAO_JS)return Promise.resolve(false);
